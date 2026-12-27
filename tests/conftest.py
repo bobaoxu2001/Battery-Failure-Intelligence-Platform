@@ -68,7 +68,7 @@ def _build_if_missing() -> None:
     build_scorecard()
 
 
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope="session")
 def pipeline_artifacts():
     """Guarantee processed data, warehouse, models and reports exist."""
     _build_if_missing()

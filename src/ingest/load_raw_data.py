@@ -11,6 +11,9 @@ Run as a module::
 """
 from __future__ import annotations
 
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import pandas as pd
 
 from src import config
@@ -71,29 +74,53 @@ def _clean_cycles(cycles: pd.DataFrame) -> pd.DataFrame:
     return cycles
 
 
+def prepare_tables(raw: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    """Check the full synthetic snapshot before writing any processed files."""
+    missing = REQUIRED_COLUMNS.keys() - raw.keys()
+    if missing:
+        raise ValueError(f"Missing source tables: {sorted(missing)}")
+    tables = {name: raw[name].copy() for name in REQUIRED_COLUMNS}
+    for name, frame in tables.items():
+        _validate(name, frame)
+        keys = frame["cell_id"]
+        if keys.isna().any() or keys.astype(str).str.strip().eq("").any():
+            raise ValueError(f"Missing cell_id in {name}")
+        if name != "cycles" and keys.duplicated().any():
+            raise ValueError(f"Duplicate cell_id in {name}")
+
+    tables["cycles"] = _clean_cycles(tables["cycles"])
+    if tables["cycles"]["cycle_index"].isna().any():
+        raise ValueError("Missing cycle_index in cycles")
+    factory_keys = set(tables["factory"]["cell_id"])
+    for name, frame in tables.items():
+        if set(frame["cell_id"]) != factory_keys:
+            raise ValueError(f"Cell coverage in {name} does not match factory")
+    return tables
+
+
+def persist_tables(tables: dict[str, pd.DataFrame]) -> None:
+    """Serialize the complete batch first, then replace each processed file."""
+    targets = {
+        "factory": config.FACTORY_CSV,
+        "cycles": config.CYCLES_CSV,
+        "usage": config.USAGE_CSV,
+        "failure_events": config.FAILURES_CSV,
+    }
+    with TemporaryDirectory(dir=config.PROCESSED_DIR) as stage:
+        for name, target in targets.items():
+            tables[name].to_csv(Path(stage) / target.name, index=False)
+        for name, target in targets.items():
+            (Path(stage) / target.name).replace(target)
+            log_dataframe(log, f"processed/{name}", tables[name])
+
+
 def load() -> dict[str, pd.DataFrame]:
     """Validate, clean and persist the processed tables; return them as a dict."""
     config.ensure_dirs()
-    raw = _read_or_generate()
-
-    for name, frame in raw.items():
-        _validate(name, frame)
-
-    factory = raw["factory"].copy()
-    cycles = _clean_cycles(raw["cycles"].copy())
-    usage = raw["usage"].copy()
-    failures = raw["failure_events"].copy()
-
-    factory.to_csv(config.FACTORY_CSV, index=False)
-    cycles.to_csv(config.CYCLES_CSV, index=False)
-    usage.to_csv(config.USAGE_CSV, index=False)
-    failures.to_csv(config.FAILURES_CSV, index=False)
-
-    for name, frame in {"factory": factory, "cycles": cycles, "usage": usage, "failures": failures}.items():
-        log_dataframe(log, f"processed/{name}", frame)
-
+    tables = prepare_tables(_read_or_generate())
+    persist_tables(tables)
     log.info("Processed layer written to %s", config.PROCESSED_DIR)
-    return {"factory": factory, "cycles": cycles, "usage": usage, "failure_events": failures}
+    return tables
 
 
 if __name__ == "__main__":

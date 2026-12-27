@@ -5,10 +5,13 @@ import os
 import sqlite3
 
 import pandas as pd
+import pytest
 
 from src import config
 from src.warehouse.build_warehouse import _features_need_rebuild
 from src.warehouse.quality_checks import parse_checks, run_quality_checks
+
+pytestmark = pytest.mark.usefixtures("pipeline_artifacts")
 
 
 def test_parse_checks_extracts_named_severity_checks():

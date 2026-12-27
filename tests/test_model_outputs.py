@@ -15,6 +15,8 @@ from src.models.score_cells import risk_tier
 from src.models.train_survival_rul_model import SurvivalBundle
 from src.reporting.generate_jmp_exports import JMP_COLUMNS
 
+pytestmark = pytest.mark.usefixtures("pipeline_artifacts")
+
 
 @pytest.fixture(scope="module")
 def predictions() -> pd.DataFrame:

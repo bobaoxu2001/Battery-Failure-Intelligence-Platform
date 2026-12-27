@@ -3,7 +3,11 @@ from __future__ import annotations
 
 import re
 
+import pytest
+
 from src import config
+
+pytestmark = pytest.mark.usefixtures("pipeline_artifacts")
 
 
 INTERVIEW_ARTIFACTS = [

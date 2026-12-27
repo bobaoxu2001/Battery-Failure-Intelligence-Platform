@@ -15,6 +15,8 @@ from src.features.build_features import (
     _remaining_cycles,
 )
 
+pytestmark = pytest.mark.usefixtures("pipeline_artifacts")
+
 
 @pytest.fixture(scope="module")
 def cycle_features() -> pd.DataFrame:
